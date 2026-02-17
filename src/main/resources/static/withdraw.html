@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Withdraw (OTP)</title>
+    <style>
+        body { font-family: sans-serif; max-width: 480px; margin: 2rem auto; padding: 0 1rem; }
+        section { padding: 1rem; border: 1px solid #ccc; }
+        h2 { margin-top: 0; }
+        input, button { margin: 0.25rem 0; }
+        .message { margin-top: 0.5rem; font-size: 0.9rem; }
+        .error { color: #c00; }
+        .success { color: #060; }
+        .otp-sent { margin-top: 0.5rem; color: #060; }
+        a { display: inline-block; margin-top: 1rem; color: #333; }
+    </style>
+</head>
+<body>
+
+<section>
+    <h2>Withdraw (OTP)</h2>
+    <p>Step 1: Enter account number and amount, then request OTP. Step 2: Enter OTP and withdraw.</p>
+    <div>
+        Account Number: <input type="text" id="withdrawAccountNumber" required><br><br>
+        Amount: <input type="number" id="withdrawAmount" step="0.01" required><br><br>
+        <button type="button" id="requestOtpBtn">Request OTP</button>
+        <button type="button" id="getOtpDevBtn" title="Dev only: fill OTP from server">Get OTP (dev)</button>
+    </div>
+    <div id="otpSentMessage" class="message otp-sent" style="display:none;">OTP sent. Check server logs or use "Get OTP (dev)".</div>
+    <div style="margin-top: 1rem;">
+        OTP: <input type="text" id="withdrawOtp" placeholder="6 digits" maxlength="6" pattern="[0-9]*"><br><br>
+        <button type="button" id="executeWithdrawBtn">Withdraw</button>
+    </div>
+    <div id="withdrawMessage" class="message"></div>
+    <a href="index.html">← Back to Home</a>
+</section>
+
+<script>
+    const API_BASE = "http://localhost:8080";
+
+    function showMessage(elId, text, isError) {
+        const el = document.getElementById(elId);
+        el.textContent = text;
+        el.className = "message " + (isError ? "error" : "success");
+        el.style.display = text ? "block" : "none";
+    }
+
+    function handleFetchError(res, elId) {
+        return res.json().then(data => {
+            showMessage(elId, data.error || data.message || "Request failed", true);
+        }).catch(() => showMessage(elId, "Request failed", true));
+    }
+
+    document.getElementById("requestOtpBtn").addEventListener("click", function() {
+        const accountNumber = document.getElementById("withdrawAccountNumber").value.trim();
+        const amount = document.getElementById("withdrawAmount").value;
+        const msgEl = "withdrawMessage";
+        document.getElementById("otpSentMessage").style.display = "none";
+        if (!accountNumber || !amount || parseFloat(amount) <= 0) {
+            showMessage(msgEl, "Enter valid account number and amount.", true);
+            return;
+        }
+        fetch(API_BASE + "/api/withdrawal/request-otp", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ accountNumber, amount: parseFloat(amount) })
+        })
+        .then(res => {
+            if (!res.ok) return handleFetchError(res, msgEl);
+            showMessage(msgEl, "", false);
+            document.getElementById("otpSentMessage").style.display = "block";
+        })
+        .catch(() => showMessage(msgEl, "Network error", true));
+    });
+
+    document.getElementById("getOtpDevBtn").addEventListener("click", function() {
+        const accountNumber = document.getElementById("withdrawAccountNumber").value.trim();
+        const msgEl = "withdrawMessage";
+        if (!accountNumber) {
+            showMessage(msgEl, "Enter account number first.", true);
+            return;
+        }
+        fetch(API_BASE + "/api/withdrawal/dev/otp?accountNumber=" + encodeURIComponent(accountNumber))
+        .then(res => res.json())
+        .then(data => {
+            if (data.otp) {
+                document.getElementById("withdrawOtp").value = data.otp;
+                showMessage(msgEl, "OTP filled.", false);
+            } else {
+                showMessage(msgEl, data.message || "No OTP. Request one first.", true);
+            }
+        })
+        .catch(() => showMessage(msgEl, "Network error", true));
+    });
+
+    document.getElementById("executeWithdrawBtn").addEventListener("click", function() {
+        const accountNumber = document.getElementById("withdrawAccountNumber").value.trim();
+        const amount = document.getElementById("withdrawAmount").value;
+        const otp = document.getElementById("withdrawOtp").value.trim();
+        const msgEl = "withdrawMessage";
+        if (!accountNumber || !amount || !otp) {
+            showMessage(msgEl, "Enter account number, amount, and OTP.", true);
+            return;
+        }
+        fetch(API_BASE + "/api/withdrawal/execute", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                accountNumber,
+                amount: parseFloat(amount),
+                otp
+            })
+        })
+        .then(res => {
+            if (!res.ok) return handleFetchError(res, msgEl);
+            return res.json().then(data => {
+                showMessage(msgEl, "Withdrawal success! Transaction ID: " + data.transactionId, false);
+                document.getElementById("withdrawOtp").value = "";
+            });
+        })
+        .catch(() => showMessage(msgEl, "Network error", true));
+    });
+</script>
+
+</body>
+</html>

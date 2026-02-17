@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Create account</title>
+    <style>
+        body { font-family: sans-serif; max-width: 480px; margin: 2rem auto; padding: 0 1rem; }
+        section { padding: 1rem; border: 1px solid #ccc; }
+        h2 { margin-top: 0; }
+        input, button { margin: 0.25rem 0; }
+        .message { margin-top: 0.5rem; font-size: 0.9rem; }
+        .error { color: #c00; }
+        .success { color: #060; }
+        a { display: inline-block; margin-top: 1rem; color: #333; }
+    </style>
+</head>
+<body>
+
+<section>
+    <h2>Create account</h2>
+    <form id="userForm">
+        Account Number: <input type="text" id="userAccountNumber" required><br><br>
+        Initial Balance: <input type="number" id="userBalance" step="0.01" value="0" required><br><br>
+        Email: <input type="email" id="userEmail"><br><br>
+        Phone: <input type="text" id="userPhone"><br><br>
+        <button type="submit">Create account</button>
+    </form>
+    <div id="userMessage" class="message"></div>
+    <a href="index.html">← Back to Home</a>
+</section>
+
+<script>
+    const API_BASE = "http://localhost:8080";
+
+    function showMessage(elId, text, isError) {
+        const el = document.getElementById(elId);
+        el.textContent = text;
+        el.className = "message " + (isError ? "error" : "success");
+        el.style.display = text ? "block" : "none";
+    }
+
+    function handleFetchError(res, elId) {
+        return res.json().then(data => {
+            showMessage(elId, data.error || data.message || "Request failed", true);
+        }).catch(() => showMessage(elId, "Request failed", true));
+    }
+
+    document.getElementById("userForm").addEventListener("submit", function(e) {
+        e.preventDefault();
+        const msgEl = "userMessage";
+        const balance = document.getElementById("userBalance").value;
+        fetch(API_BASE + "/api/users", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                accountNumber: document.getElementById("userAccountNumber").value.trim(),
+                balance: balance === "" ? 0 : parseFloat(balance),
+                email: document.getElementById("userEmail").value.trim() || null,
+                phoneNumber: document.getElementById("userPhone").value.trim() || null
+            })
+        })
+        .then(res => {
+            if (!res.ok) return handleFetchError(res, msgEl);
+            return res.json().then(data => {
+                showMessage(msgEl, "Account created. Account: " + data.accountNumber + ", Balance: " + data.balance, false);
+            });
+        })
+        .catch(() => showMessage(msgEl, "Network error", true));
+    });
+</script>
+
+</body>
+</html>
